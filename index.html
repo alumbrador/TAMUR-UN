@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dəyirman İdarəetmə</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #f3f4f6; font-family: sans-serif; }
+        .tab-content { display: none; }
+        .active { display: block; }
+    </style>
+</head>
+<body class="p-4">
+
+    <h1 class="text-2xl font-bold text-center text-amber-800 mb-6">🌾 Dəyirman Sistemi</h1>
+
+    <!-- Menyu -->
+    <div class="flex justify-around bg-white p-2 rounded-lg shadow mb-6 overflow-x-auto">
+        <button onclick="showTab('istehsalat')" class="p-2 font-semibold">İstehsal</button>
+        <button onclick="showTab('anbar')" class="p-2 font-semibold">Anbar</button>
+        <button onclick="showTab('nisye')" class="p-2 font-semibold">Nisyə</button>
+    </div>
+
+    <!-- ISTEHSALAT BÖLMƏSİ -->
+    <div id="istehsalat" class="tab-content active">
+        <div class="bg-white p-4 rounded-lg shadow">
+            <h2 class="font-bold border-b pb-2 mb-4 text-lg text-amber-700">Yeni Smen İstehsalatı</h2>
+            <div class="space-y-3">
+                <select id="smen" class="w-full p-2 border rounded">
+                    <option value="Gündüz">Gündüz Smeni</option>
+                    <option value="Gecə">Gecə Smeni</option>
+                </select>
+                <input type="number" id="ela" placeholder="Əla Növ (50kq) - Kisə" class="w-full p-2 border rounded">
+                <input type="number" id="birinci" placeholder="1-ci Növ (45kq) - Kisə" class="w-full p-2 border rounded">
+                <input type="number" id="kepek" placeholder="Kəpək (20kq) - Kisə" class="w-full p-2 border rounded">
+                <input type="number" id="oboy" placeholder="Oboy (30kq) - Kisə" class="w-full p-2 border rounded">
+                <input type="number" id="yarma" placeholder="Yarma (kq)" class="w-full p-2 border rounded">
+                <button onclick="istehsalatHesabla()" class="w-full bg-amber-600 text-white p-3 rounded font-bold">Hesabla və Saxla</button>
+            </div>
+            <div id="result" class="mt-4 p-3 bg-amber-50 rounded hidden"></div>
+        </div>
+    </div>
+
+    <!-- ANBAR BÖLMƏSİ -->
+    <div id="anbar" class="tab-content">
+        <div class="bg-white p-4 rounded-lg shadow">
+            <h2 class="font-bold border-b pb-2 mb-4 text-lg text-amber-700">Mövcud Stok</h2>
+            <div id="stokList" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- NISYƏ BÖLMƏSİ -->
+    <div id="nisye" class="tab-content">
+        <div class="bg-white p-4 rounded-lg shadow mb-4">
+            <h2 class="font-bold border-b pb-2 mb-4 text-lg text-amber-700">Yeni Satış (Nisyə)</h2>
+            <input type="text" id="m_ad" placeholder="Müştəri Adı" class="w-full p-2 border rounded mb-2">
+            <input type="number" id="m_borc" placeholder="Borc Məbləği (AZN)" class="w-full p-2 border rounded mb-2">
+            <button onclick="borcElaveEt()" class="w-full bg-red-500 text-white p-3 rounded font-bold">Borcu Yaz</button>
+        </div>
+        <div id="borcList" class="space-y-2"></div>
+    </div>
+
+    <script>
+        let db = JSON.parse(localStorage.getItem('deyirmanData')) || { istehsalat: [], stok: {ela:0, bir:0, kepek:0, oboy:0, yarma:0}, borclar: {} };
+
+        function showTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.getElementById(tab).classList.add('active');
+            if(tab === 'anbar') renderStok();
+            if(tab === 'nisye') renderBorclar();
+        }
+
+        function istehsalatHesabla() {
+            let e = Number(document.getElementById('ela').value) || 0;
+            let b = Number(document.getElementById('birinci').value) || 0;
+            let k = Number(document.getElementById('kepek').value) || 0;
+            let o = Number(document.getElementById('oboy').value) || 0;
+            let y = Number(document.getElementById('yarma').value) || 0;
+
+            let totalKg = (e*50) + (b*45) + (k*20) + (o*30) + y;
+            if(totalKg === 0) return alert("Məlumat yazın!");
+
+            let res = `Cəmi: ${totalKg} kq <br> 
+                       Əla: ${((e*50/totalKg)*100).toFixed(1)}% | 
+                       1-ci: ${((b*45/totalKg)*100).toFixed(1)}%`;
+            
+            document.getElementById('result').innerHTML = res;
+            document.getElementById('result').classList.remove('hidden');
+
+            // Stok Yenilə
+            db.stok.ela += e; db.stok.bir += b; db.stok.kepek += k; db.stok.oboy += o; db.stok.yarma += y;
+            save();
+            alert("İstehsalat yadda saxlanıldı!");
+        }
+
+        function borcElaveEt() {
+            let ad = document.getElementById('m_ad').value;
+            let borc = Number(document.getElementById('m_borc').value);
+            if(!ad || !borc) return;
+            db.borclar[ad] = (db.borclar[ad] || 0) + borc;
+            save();
+            renderBorclar();
+            document.getElementById('m_ad').value = ""; document.getElementById('m_borc').value = "";
+        }
+
+        function renderStok() {
+            document.getElementById('stokList').innerHTML = `
+                <div class="flex justify-between p-2 border-b"><span>Əla Növ (50kq):</span> <b>${db.stok.ela} kisə</b></div>
+                <div class="flex justify-between p-2 border-b"><span>1-ci Növ (45kq):</span> <b>${db.stok.bir} kisə</b></div>
+                <div class="flex justify-between p-2 border-b"><span>Kəpək (20kq):</span> <b>${db.stok.kepek} kisə</b></div>
+                <div class="flex justify-between p-2 border-b"><span>Oboy (30kq):</span> <b>${db.stok.oboy} kisə</b></div>
+                <div class="flex justify-between p-2"><span>Yarma:</span> <b>${db.stok.yarma} kq</b></div>
+            `;
+        }
+
+        function renderBorclar() {
+            let html = "";
+            for(let ad in db.borclar) {
+                html += `<div class="flex justify-between bg-red-50 p-3 rounded mb-2 border-l-4 border-red-500">
+                    <span>${ad}</span> <b>${db.borclar[ad]} AZN</b>
+                </div>`;
+            }
+            document.getElementById('borcList').innerHTML = html || "Borcu olan müştəri yoxdur.";
+        }
+
+        function save() { localStorage.setItem('deyirmanData', JSON.stringify(db)); }
+    </script>
+</body>
+</html>
